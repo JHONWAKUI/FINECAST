@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 poppler-utils && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY *.py cuti_bersama.csv ./
+COPY assets ./assets
+COPY seed ./seed
+ENV SYNC_JOBS=1 AUTO_SEED=0 MPLCONFIGDIR=/tmp PORT=80
+CMD ["sh","-c","uvicorn main:app --host 0.0.0.0 --port ${PORT}"]

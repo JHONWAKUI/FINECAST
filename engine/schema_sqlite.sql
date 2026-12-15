@@ -1,0 +1,12 @@
+-- FINECAST: satu skrip lengkap. Jalankan SEKALI di Supabase > SQL Editor (menggantikan schema.sql, 002 sampai 007).
+create table if not exists branches(id integer primary key, code text unique not null, name text not null);
+create table if not exists products(id integer primary key, code text unique not null, name text not null, category text, unit_cogs numeric);
+create table if not exists product_aliases(id integer primary key, branch_id int references branches(id) on delete cascade, product_id int references products(id) on delete cascade, alias text not null, sku text, unique(branch_id,product_id));
+create table if not exists import_history(id integer primary key, filename text, imported_at timestamp default current_timestamp, rows_total int, rows_ok int, rows_failed int, status text, error_report text);
+create table if not exists sales_daily(id integer primary key, sale_date date not null, branch_id int references branches(id), product_id int references products(id), qty int not null check(qty>=0), revenue numeric not null, cogs numeric, import_id int references import_history(id), unique(sale_date,branch_id,product_id));
+create index if not exists idx_sales_date on sales_daily(sale_date);
+create table if not exists sales_agg(id integer primary key, grain text not null check(grain in ('W','M')), sale_date date not null, branch_id int references branches(id), product_id int references products(id), qty int not null, revenue numeric not null, cogs numeric, import_id int references import_history(id), unique(grain,sale_date,branch_id,product_id));
+create table if not exists forecast_runs(id integer primary key, created_at timestamp default current_timestamp, target text, model text, horizon_days int, train_end date, mape numeric, rmse numeric, mae numeric, branch_id int, product_id int, grain text default 'D', window_days int, category text);
+create table if not exists forecast_results(id integer primary key, run_id int references forecast_runs(id) on delete cascade, ds date not null, yhat numeric not null, yhat_lower numeric, yhat_upper numeric);
+create table if not exists forecast_jobs(id integer primary key, created_at timestamp default current_timestamp, status text not null default 'running', result text, error text);
+insert into branches(code,name) values('KUTISARI','Kutisari'),('DUPAK','Dupak'),('PUTAT','Putat'),('KEBRAON','Kebraon') on conflict(code) do nothing;
