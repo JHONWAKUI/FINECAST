@@ -17,3 +17,5 @@ data/raw/
 backups/
 engine/*.db
 README.md
+
+/docs/

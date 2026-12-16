@@ -413,6 +413,10 @@ def delete_product(pid: int, force: bool = False):
         c.execute(text("delete from products where id=:i"), {"i": pid})
     return {"ok": True}
 
+def _iso_utc(v):
+    t = pd.Timestamp(v)
+    return (t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")).isoformat()
+
 @app.get("/imports", dependencies=[Depends(auth)])
 def list_imports():
     h = pd.read_sql(text("select id, filename, imported_at, status from import_history order by id desc limit 50"), DB)
@@ -420,7 +424,7 @@ def list_imports():
     out = []
     for r in h.itertuples():
         x = d[d.import_id == r.id]
-        out.append(dict(id=int(r.id), filename=r.filename, imported_at=str(r.imported_at), status=r.status, rows=int(x.n.sum()),
+        out.append(dict(id=int(r.id), filename=r.filename, imported_at=_iso_utc(r.imported_at), status=r.status, rows=int(x.n.sum()),
                         stores=", ".join(x.toko) if len(x) else "-", d0=str(x.d0.min())[:10] if len(x) else None, d1=str(x.d1.max())[:10] if len(x) else None))
     return out
 
