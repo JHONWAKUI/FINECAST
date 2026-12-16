@@ -38,7 +38,7 @@ def health(): return {"status": "ok"}
 
 # ---------- IMPOR: PDF "Laporan Detail Produk Terjual" atau CSV/Excel harian (hasil scripts/ingest_pdfs.py) ----------
 import io, subprocess, tempfile
-from ingest import parse_text, to_daily, DAILY_COLS
+from ingest import parse_text, to_daily, DAILY_COLS, parse_laporan_xlsx, is_laporan_xlsx
 STORES = {"KUTISARI": "Kutisari", "DUPAK": "Dupak", "PUTAT": "Putat", "KEBRAON": "Kebraon"}
 
 def _save_daily(df: pd.DataFrame, fname: str) -> int:
@@ -80,6 +80,12 @@ async def import_files(files: list[UploadFile] = File(...)):
                 if not rows: raise HTTPException(422, "Tidak ada baris transaksi terbaca. Format harus 'Laporan Detail Produk Terjual'")
                 df = to_daily(rows)
             elif low.endswith((".csv", ".xlsx")):
+                if low.endswith(".xlsx"):
+                    try: lap = parse_laporan_xlsx(data)          # format "Laporan Produk Terjual" per toko per hari
+                    except ValueError as e: raise HTTPException(422, str(e))
+                    if lap:
+                        out.append(dict(file=name, ok=True, rows=sum(_save_daily(d, name) for d in lap), toko=", ".join(sorted({d.kode_cabang.iloc[0] for d in lap})), tanggal=", ".join(sorted({str(d.tanggal.iloc[0]) for d in lap}))))
+                        continue
                 df = pd.read_csv(io.BytesIO(data)) if low.endswith(".csv") else pd.read_excel(io.BytesIO(data))
                 miss = [c for c in DAILY_COLS if c not in df.columns]
                 if miss: raise HTTPException(422, f"Kolom wajib tidak ada: {miss}")
@@ -406,6 +412,33 @@ def delete_product(pid: int, force: bool = False):
         for t in ("forecast_runs", "sales_daily", "sales_agg", "product_aliases"): c.execute(text(f"delete from {t} where product_id=:i"), {"i": pid})
         c.execute(text("delete from products where id=:i"), {"i": pid})
     return {"ok": True}
+
+@app.get("/imports", dependencies=[Depends(auth)])
+def list_imports():
+    h = pd.read_sql(text("select id, filename, imported_at, status from import_history order by id desc limit 50"), DB)
+    d = pd.read_sql(text("select s.import_id, b.name toko, count(*) n, min(sale_date) d0, max(sale_date) d1 from sales_daily s join branches b on b.id=s.branch_id where s.import_id is not null group by 1, 2"), DB)
+    out = []
+    for r in h.itertuples():
+        x = d[d.import_id == r.id]
+        out.append(dict(id=int(r.id), filename=r.filename, imported_at=str(r.imported_at), status=r.status, rows=int(x.n.sum()),
+                        stores=", ".join(x.toko) if len(x) else "-", d0=str(x.d0.min())[:10] if len(x) else None, d1=str(x.d1.max())[:10] if len(x) else None))
+    return out
+
+@app.delete("/imports/{iid}", dependencies=[Depends(auth)])
+def delete_import(iid: int, force: bool = False):
+    with DB.begin() as c:
+        n, d0, d1 = c.execute(text("select count(*), min(sale_date), max(sale_date) from sales_daily where import_id=:i"), {"i": iid}).first()
+        if n and not force:
+            raise HTTPException(409, f"{n} baris penjualan ({str(d0)[:10]} sampai {str(d1)[:10]}) dari impor ini akan dihapus. Jika impor ini pernah menimpa data lama, data lama tidak kembali.")
+        pids = [r[0] for r in c.execute(text("select distinct product_id from sales_daily where import_id=:i union select distinct product_id from sales_agg where import_id=:i"), {"i": iid})]
+        for t in ("sales_daily", "sales_agg"): c.execute(text(f"delete from {t} where import_id=:i"), {"i": iid})
+        c.execute(text("delete from import_history where id=:i"), {"i": iid})
+        for p in pids:      # produk yang tidak punya penjualan lagi ikut dibersihkan
+            if not c.execute(text("select 1 from sales_daily where product_id=:p union all select 1 from sales_agg where product_id=:p"), {"p": p}).first():
+                c.execute(text("delete from forecast_results where run_id in (select id from forecast_runs where product_id=:p)"), {"p": p})
+                for t in ("forecast_runs", "product_aliases"): c.execute(text(f"delete from {t} where product_id=:p"), {"p": p})
+                c.execute(text("delete from products where id=:p"), {"p": p})
+    return {"ok": True, "rows": int(n)}
 
 @app.get("/accuracy", dependencies=[Depends(auth)])
 def accuracy(run_id: int | None = None, limit: int = 40):

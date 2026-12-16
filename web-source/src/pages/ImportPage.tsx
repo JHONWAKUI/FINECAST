@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { sb, engine, track } from "../lib"; import { Ico, dmy } from "../ui";
+import { engine, track } from "../lib"; import { Ico, dmy } from "../ui";
 
 export default function ImportPage() {
   const [files, setFiles] = useState<File[]>([]); const [drag, setDrag] = useState(false); const inp = useRef<HTMLInputElement>(null);
   const [st, setSt] = useState<any>(null); const [ev, setEv] = useState(0); const [hist, setHist] = useState<any[]>([]); const [res, setRes] = useState<any>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
-  const load = async () => setHist((await sb.from("import_history").select("*").order("id", { ascending: false }).limit(30)).data || []);
+  const load = () => engine("/imports").then(setHist).catch(() => setHist([]));
+  async function del(h: any) {
+    if (!confirm(`Hapus impor "${h.filename}"?`)) return; setMsg("");
+    try { await engine("/imports/" + h.id, { method: "DELETE" }); }
+    catch (x: any) { if (!confirm(x.message + " Lanjutkan?")) return;
+      try { await engine(`/imports/${h.id}?force=true`, { method: "DELETE" }); } catch (y: any) { return setMsg(y.message); } }
+    load(); engine("/status").then(setSt).catch(() => {});
+  }
   useEffect(() => { load(); engine("/status").then(setSt).catch(() => {}); }, []);
   const add = (fl: File[]) => setFiles(f => [...f, ...fl.filter(x => /\.(pdf|csv|xlsx)$/i.test(x.name) && !f.some(y => y.name === x.name && y.size === x.size))]);
   async function upload() {          // unggah HANYA saat tombol ini ditekan, bukan saat file dipilih/diseret
@@ -34,8 +41,8 @@ export default function ImportPage() {
       <button className="btn pri" disabled={busy || !files.length} onClick={upload}><Ico n="upload" />Unggah {files.length || ""} file</button></header>
       {msg && <p role="status" className={msg.includes("…") ? "" : "bad"}>{msg}</p>}
       {res && ev > 0 && <p className="note">Terdapat <b>{ev}</b> proyeksi tersimpan yang kini memiliki data aktual. Lihat galat dan selisihnya di menu <a href="#eval">Evaluasi</a>.</p>}
-      {res && <><p className="ok"><b>{res.ok} file berhasil, {res.failed} gagal.</b></p><ul>{res.results.map((r: any) => <li key={r.file} className={r.ok ? "ok" : "bad"}>{r.file}: {r.ok ? r.rows + " baris harian" : r.error}</li>)}</ul></>}</div>
+      {res && <><p className="ok"><b>{res.ok} file berhasil, {res.failed} gagal.</b></p><ul>{res.results.map((r: any) => <li key={r.file} className={r.ok ? "ok" : "bad"}>{r.file}: {r.ok ? r.rows + " baris harian" + (r.toko ? ` (toko ${r.toko}, tanggal ${r.tanggal})` : "") : r.error}</li>)}</ul></>}</div>
     <div className="card"><header><h2>Riwayat impor</h2></header>{hist.length === 0 ? <p className="mut">Belum ada impor.</p> :
-      <div className="tw"><table><thead><tr><th>Waktu</th><th>File</th><th className="r">Baris</th><th>Status</th></tr></thead><tbody>{hist.map(h => <tr key={h.id}><td>{new Date(h.imported_at).toLocaleString("id-ID")}</td><td>{h.filename}</td><td className="r">{h.rows_ok}</td><td><span className="badge">{h.status}</span></td></tr>)}</tbody></table></div>}</div>
+      <div className="tw"><table><thead><tr><th>Waktu</th><th>File</th><th>Toko</th><th>Periode</th><th className="r">Baris</th><th></th></tr></thead><tbody>{hist.map(h => <tr key={h.id}><td>{new Date(h.imported_at.replace(" ", "T") + "Z").toLocaleString("id-ID")}</td><td>{h.filename}</td><td>{h.stores}</td><td>{h.d0 ? (h.d0 === h.d1 ? dmy(h.d0) : `${dmy(h.d0)} - ${dmy(h.d1)}`) : "-"}</td><td className="r">{h.rows.toLocaleString("id-ID")}</td><td><button className="btn del" onClick={() => del(h)}>Hapus</button></td></tr>)}</tbody></table></div>}</div>
   </>);
 }
