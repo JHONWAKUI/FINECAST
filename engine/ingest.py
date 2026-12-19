@@ -32,11 +32,11 @@ def to_daily(rows):
     o = df.groupby(["date", "store", "kode_produk"], as_index=False).agg(qty=("qty", "sum"), revenue=("rev", "sum"))
     o["produk"] = o.kode_produk.map(nm); o["kategori"] = o.kode_produk.map(kat)
     al = df.groupby(["store", "kode_produk"]).agg(nama_toko=("name", lambda s: s.value_counts().index[0]), sku=("sku", lambda s: s.value_counts().index[0])).reset_index()
-    o = o.merge(al, on=["store", "kode_produk"], how="left")          # nama produk persis seperti di tiap toko
+    o = o.merge(al, on=["store", "kode_produk"], how="left")         
     return o.rename(columns={"date": "tanggal", "store": "kode_cabang"})[DAILY_COLS + ["nama_toko", "sku"]]
 
 
-# ---------- Excel "Laporan Produk Terjual" ringkas per toko per hari (toko di baris judul, tanggal di baris judul) ----------
+
 import io, datetime as _dt
 STORE_CODES = ("KUTISARI", "DUPAK", "PUTAT", "KEBRAON")
 

@@ -7,17 +7,17 @@ from sqlalchemy import create_engine, text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 URL = os.getenv("DATABASE_URL") or "sqlite:///" + os.path.join(HERE, "finecast.db").replace("\\", "/")
-LOCAL = URL.startswith("sqlite")          # mode lokal: database satu file, tanpa Supabase dan tanpa login
+LOCAL = URL.startswith("sqlite")        
 DB = create_engine(URL, pool_pre_ping=True, **({"connect_args": {"check_same_thread": False, "timeout": 60}} if LOCAL else {"pool_size": 2, "max_overflow": 3, "pool_recycle": 300}))
 if LOCAL:
     ddl = open(os.path.join(HERE, "schema_sqlite.sql")).read()
     raw = DB.raw_connection(); raw.executescript(ddl); raw.commit(); raw.close()
-if os.getenv("SENTRY_DSN"):   # pemantauan error (opsional)
+if os.getenv("SENTRY_DSN"):   
     import sentry_sdk
     sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=0.1, send_default_pii=False)
 app = FastAPI(title="FINECAST Engine")
 ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173" if LOCAL else "*").split(",") if o.strip()]
-# web HTTPS (Vercel) boleh memanggil engine di laptop
+
 PNA = {"allow_private_network": True} if "allow_private_network" in inspect.signature(CORSMiddleware).parameters else {}
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, **PNA,
                    allow_methods=["*"], allow_headers=["*"])
@@ -36,7 +36,7 @@ def auth(authorization: str = Header(None)):
 @app.get("/health")
 def health(): return {"status": "ok"}
 
-# ---------- IMPOR: PDF "Laporan Detail Produk Terjual" atau CSV/Excel harian (hasil scripts/ingest_pdfs.py) ----------
+
 import io, subprocess, tempfile
 from ingest import parse_text, to_daily, DAILY_COLS, parse_laporan_xlsx, is_laporan_xlsx
 STORES = {"KUTISARI": "Kutisari", "DUPAK": "Dupak", "PUTAT": "Putat", "KEBRAON": "Kebraon"}
@@ -81,7 +81,7 @@ async def import_files(files: list[UploadFile] = File(...)):
                 df = to_daily(rows)
             elif low.endswith((".csv", ".xlsx")):
                 if low.endswith(".xlsx"):
-                    try: lap = parse_laporan_xlsx(data)          # format "Laporan Produk Terjual" per toko per hari
+                    try: lap = parse_laporan_xlsx(data)          
                     except ValueError as e: raise HTTPException(422, str(e))
                     if lap:
                         out.append(dict(file=name, ok=True, rows=sum(_save_daily(d, name) for d in lap), toko=", ".join(sorted({d.kode_cabang.iloc[0] for d in lap})), tanggal=", ".join(sorted({str(d.tanggal.iloc[0]) for d in lap}))))
@@ -95,8 +95,8 @@ async def import_files(files: list[UploadFile] = File(...)):
         except Exception as e: out.append(dict(file=name, ok=False, error="File tidak dapat dibaca: " + str(e)[:120]))
     return dict(results=out, ok=sum(r["ok"] for r in out), failed=sum(not r["ok"] for r in out))
 
-# ---------- DATA: deret waktu multi-resolusi (harian / mingguan / bulanan) ----------
-OFF = {"D": "D", "W": "W-MON", "M": "MS"}                 # W diberi label hari Senin, M tanggal 1
+
+OFF = {"D": "D", "W": "W-MON", "M": "MS"}                 
 COL = {"revenue": "revenue", "qty": "qty", "profit": "case when cogs is not null then revenue-cogs end"}
 TEST = {"D": 56, "W": 12, "M": 6}; MINLEN = {"D": 120, "W": 40, "M": 18}; STEP = {"D": 1, "W": 7, "M": 30}
 DEF_H = {"D": 90, "W": 12, "M": 6}; NAMA = {"D": "harian", "W": "mingguan", "M": "bulanan"}; UNIT = {"D": "hari", "W": "minggu", "M": "bulan"}
@@ -133,7 +133,7 @@ def load_series(target, grain="D", b=None, p=None, cutoff=None, clean=True, cat=
         w = {"D": 28, "W": 8}[grain]
         med = s.rolling(w, center=True, min_periods=3).median()
         mad = (s - med).abs().rolling(w, center=True, min_periods=3).median() + 1e-9
-        s = s.clip(upper=med + 6 * 1.4826 * mad)           # pencilan di-clip, bukan dibuang
+        s = s.clip(upper=med + 6 * 1.4826 * mad)           
     return s
 
 def feats(s: pd.Series, grain="D") -> pd.DataFrame:
@@ -145,13 +145,13 @@ def feats(s: pd.Series, grain="D") -> pd.DataFrame:
     else:
         f["hol"] = [sum((d + pd.Timedelta(days=k)).date() in HOL for k in range(7)) for d in i]
     ev = period_flags(i, grain)
-    for c in ev.columns: f[c] = ev[c].values                     # momen: libur, long weekend, Nataru, Lebaran, dst
-    lv = s.shift(1).rolling(LW[grain]).mean()      # level terkini; fitur berupa RASIO ke level agar tahan pergeseran level/tren turun
+    for c in ev.columns: f[c] = ev[c].values                     
+    lv = s.shift(1).rolling(LW[grain]).mean()      
     for l in LAGS[grain]: f[f"lag{l}"] = s.shift(l) / lv
     for w in ROLL[grain]: f[f"r{w}"] = s.shift(1).rolling(w).mean() / lv
     return f
 
-# ---------- MODEL ----------
+
 def fc_lgb(s, h, grain="D"):
     lv = s.shift(1).rolling(LW[grain]).mean()
     d = pd.concat([feats(s, grain), (s / lv).rename("y")], axis=1).replace([np.inf, -np.inf], np.nan).dropna()   # target = rasio ke level
@@ -203,8 +203,8 @@ def ExponentialSmoothing_():
     return ExponentialSmoothing
 
 def baseline(s, k, grain):
-    if grain == "D": return pd.Series(np.resize(s.iloc[:-k].values[-7:], k), index=s.index[-k:])   # minggu lalu diulang
-    return s.shift({"W": 52, "M": 12}[grain]).iloc[-k:]                                           # nilai setahun lalu
+    if grain == "D": return pd.Series(np.resize(s.iloc[:-k].values[-7:], k), index=s.index[-k:])  
+    return s.shift({"W": 52, "M": 12}[grain]).iloc[-k:]                                          
 
 def mape(a, p):
     a, p = np.asarray(a, float), np.asarray(p, float); m = (a != 0) & ~np.isnan(p)
@@ -213,17 +213,17 @@ def mape(a, p):
 ok = lambda v: None if v is None or not np.isfinite(v) else float(v)
 
 class Req(BaseModel):
-    target: str = "revenue"            # revenue | qty | profit
-    model: str = "ensemble"            # ensemble | lightgbm | prophet (bulanan otomatis ETS)
-    grain: str = "D"                   # D | W | M
-    category: str = "cake"             # cake = semua produk Cake; kategori lain diramal per kategori
-    horizon: int | None = None         # jumlah periode ke depan (hari/minggu/bulan)
-    horizon_days: int | None = None    # kompatibilitas lama
-    window_days: int | None = None     # pakai hanya N hari data terakhir untuk belajar
-    start: str | None = None           # kalender: tanggal mulai proyeksi (data latih = sebelum tanggal ini)
-    end: str | None = None             # kalender: tanggal akhir proyeksi
-    batch: bool = False                # True = semua produk Cake + semua kategori sekaligus
-    cutoff: str | None = None          # anggap data berakhir pada tanggal ini
+    target: str = "revenue"           
+    model: str = "ensemble"           
+    grain: str = "D"                   
+    category: str = "cake"             
+    horizon: int | None = None         
+    horizon_days: int | None = None    
+    window_days: int | None = None     
+    start: str | None = None           
+    end: str | None = None             
+    batch: bool = False               
+    cutoff: str | None = None          
     branch_id: int | None = None
     product_id: int | None = None
 
@@ -235,7 +235,7 @@ def compute(r: Req):
         if (pc or "").lower() != "cake": raise HTTPException(400, "Produk non-Cake diramal per kategori, bukan per produk")
         cat = None
     cut = (pd.Timestamp(r.start) - pd.Timedelta(days=1)).strftime("%Y-%m-%d") if r.start else r.cutoff
-    if not r.branch_id:          # hari yang belum lengkap 4 toko tidak dipakai untuk melatih total
+    if not r.branch_id:          
         lim = full_days().max().strftime("%Y-%m-%d"); cut = min(cut or lim, lim)
     s = load_series(r.target, g, r.branch_id, r.product_id, cut, cat=cat)
     if r.window_days: s = s.iloc[-max(1, r.window_days // STEP[g]):]
@@ -276,14 +276,14 @@ def compute(r: Req):
 @app.get("/series", dependencies=[Depends(auth)])
 def series_api(start: str = "2000-01-01", end: str = "2099-12-31", grain: str = "D", branch_id: int | None = None, product_id: int | None = None, category: str | None = None):
     cols = {}
-    for k in COL:          # tiap kolom terpisah: HPP kosong tidak boleh mengosongkan penjualan
+    for k in COL:         
         try: cols[k] = load_series(k, grain, branch_id, product_id, clean=False, cat=category)
         except HTTPException: pass
     if "revenue" not in cols: return []
     df = pd.DataFrame(cols).loc[start:end].fillna(0); df.index.name = "ds"
     return df.reset_index().assign(ds=lambda x: x.ds.dt.strftime("%Y-%m-%d")).to_dict("records")
 
-# ---------- RINGKASAN, PROYEKSI MASSAL, LAPORAN PDF ----------
+
 @app.get("/summary", dependencies=[Depends(auth)])
 def summary(start: str = "2000-01-01", end: str = "2099-12-31", branch_id: int | None = None, category: str | None = None):
     def q(sel, extra=""):
@@ -330,7 +330,6 @@ def report(run_id: int):
     pdf = pdfreport.build(r, dict(store=store, product=prod, category=r["category"] or "cake"), hist, fc, act, [(a, float(b)) for a, b in top], mo)
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=laporan-proyeksi-{run_id}.pdf"})
 
-# ---------- JOB LATAR BELAKANG ----------
 import json
 from fastapi import BackgroundTasks
 
@@ -364,7 +363,7 @@ def job(jid: int):
     if not row: raise HTTPException(404, "Job tidak ditemukan")
     return dict(status=row[0], result=json.loads(row[1]) if isinstance(row[1], str) else row[1], error=row[2])
 
-# ---------- STATUS, EVALUASI REALISASI, DATA AWAL OTOMATIS ----------
+
 import threading
 SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "penjualan_harian.csv")
 
@@ -437,7 +436,7 @@ def delete_import(iid: int, force: bool = False):
         pids = [r[0] for r in c.execute(text("select distinct product_id from sales_daily where import_id=:i union select distinct product_id from sales_agg where import_id=:i"), {"i": iid})]
         for t in ("sales_daily", "sales_agg"): c.execute(text(f"delete from {t} where import_id=:i"), {"i": iid})
         c.execute(text("delete from import_history where id=:i"), {"i": iid})
-        for p in pids:      # produk yang tidak punya penjualan lagi ikut dibersihkan
+        for p in pids:     
             if not c.execute(text("select 1 from sales_daily where product_id=:p union all select 1 from sales_agg where product_id=:p"), {"p": p}).first():
                 c.execute(text("delete from forecast_results where run_id in (select id from forecast_runs where product_id=:p)"), {"p": p})
                 for t in ("forecast_runs", "product_aliases"): c.execute(text(f"delete from {t} where product_id=:p"), {"p": p})
@@ -479,7 +478,7 @@ def seed_if_empty():
 @app.on_event("startup")
 def _startup(): threading.Thread(target=seed_if_empty, daemon=True).start()
 
-WEB = os.path.join(HERE, "web")          # tampilan hasil build, dilayani dari alamat yang sama
+WEB = os.path.join(HERE, "web")          
 if os.path.isdir(WEB):
     from fastapi.staticfiles import StaticFiles
     app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
