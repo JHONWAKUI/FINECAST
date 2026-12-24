@@ -104,3 +104,4 @@ select,input,.lbl select,.lbl input,td input{font-size:16px}}
 @media(min-width:901px){.top{padding-left:max(44px,calc((100% - 1240px)/2 + 44px));padding-right:max(44px,calc((100% - 1240px)/2 + 44px))}}
 @media(max-width:640px){.tumpuk tbody tr:hover td{background:none}.filters .seg button{padding:6px 10px}
 .filters .fields .lbl:first-child,.filters .fields>.btn,.card>.row>.lbl:has(select){grid-column:1/-1}}
+@media(min-width:901px){.page{max-width:none;padding-left:20px;padding-right:20px}.top{padding-left:20px;padding-right:20px}}
