@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { engine, track } from "../lib"; import { Ico, dmy } from "../ui";
+import { engine, track } from "../lib"; import { Ico, dmy, tanya } from "../ui";
 
 export default function ImportPage() {
   const [files, setFiles] = useState<File[]>([]); const [drag, setDrag] = useState(false); const inp = useRef<HTMLInputElement>(null);
   const [st, setSt] = useState<any>(null); const [ev, setEv] = useState(0); const [hist, setHist] = useState<any[]>([]); const [res, setRes] = useState<any>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   const load = () => engine("/imports").then(setHist).catch(() => setHist([]));
   async function del(h: any) {
-    if (!confirm(`Hapus impor "${h.filename}"?`)) return; setMsg("");
+    if (!(await tanya("Hapus impor?", `"${h.filename}" akan dihapus.`, "Hapus", true))) return; setMsg("");
     try { await engine("/imports/" + h.id, { method: "DELETE" }); }
-    catch (x: any) { if (!confirm(x.message + " Lanjutkan?")) return;
+    catch (x: any) { if (!(await tanya("Lanjutkan?", x.message, "Lanjutkan", true))) return;
       try { await engine(`/imports/${h.id}?force=true`, { method: "DELETE" }); } catch (y: any) { return setMsg(y.message); } }
     load(); engine("/status").then(setSt).catch(() => {});
   }
@@ -43,6 +43,6 @@ export default function ImportPage() {
       {res && ev > 0 && <p className="note">Terdapat <b>{ev}</b> proyeksi tersimpan yang kini memiliki data aktual. Lihat galat dan selisihnya di menu <a href="#eval">Evaluasi</a>.</p>}
       {res && <><p className="ok"><b>{res.ok} file berhasil, {res.failed} gagal.</b></p><ul>{res.results.map((r: any) => <li key={r.file} className={r.ok ? "ok" : "bad"}>{r.file}: {r.ok ? r.rows + " baris harian" + (r.toko ? ` (toko ${r.toko}, tanggal ${r.tanggal})` : "") : r.error}</li>)}</ul></>}</div>
     <div className="card"><header><h2>Riwayat impor</h2></header>{hist.length === 0 ? <p className="mut">Belum ada impor.</p> :
-      <div className="tw"><table><thead><tr><th>Waktu</th><th>File</th><th>Toko</th><th>Periode</th><th className="r">Baris</th><th></th></tr></thead><tbody>{hist.map(h => <tr key={h.id}><td>{new Date(h.imported_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}</td><td>{h.filename}</td><td>{h.stores}</td><td>{h.d0 ? (h.d0 === h.d1 ? dmy(h.d0) : `${dmy(h.d0)} - ${dmy(h.d1)}`) : "-"}</td><td className="r">{h.rows.toLocaleString("id-ID")}</td><td><button className="btn del" onClick={() => del(h)}>Hapus</button></td></tr>)}</tbody></table></div>}</div>
+      <div className="tw tumpuk"><table><thead><tr><th>Waktu</th><th>File</th><th>Toko</th><th>Periode</th><th className="r">Baris</th><th></th></tr></thead><tbody>{hist.map(h => <tr key={h.id}><td>{new Date(h.imported_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}</td><td data-l="File">{h.filename}</td><td data-l="Toko">{h.stores}</td><td data-l="Periode">{h.d0 ? (h.d0 === h.d1 ? dmy(h.d0) : `${dmy(h.d0)} - ${dmy(h.d1)}`) : "-"}</td><td data-l="Baris" className="r">{h.rows.toLocaleString("id-ID")}</td><td><button className="btn del" onClick={() => del(h)}>Hapus</button></td></tr>)}</tbody></table></div>}</div>
   </>);
 }

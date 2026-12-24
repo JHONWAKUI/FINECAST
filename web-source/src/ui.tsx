@@ -17,10 +17,23 @@ export function Period({ g, from, to, min, max, set }: { g: string; from: string
   const read = (v: string) => g === "M" ? v + "-01" : g === "W" ? fromWeek(v) : v;
   const name = g === "M" ? "bulan" : g === "W" ? "minggu" : "tanggal";
   return <>
-    <label className="lbl">Dari {name}<input type={type} value={show(from)} min={show(min)} max={show(max)} onChange={e => { if (e.target.value) { const f = read(e.target.value); set(f, to && to >= f ? to : endOf(g, f)); } }} /></label>
-    <label className="lbl">Sampai {name}<input type={type} value={show(to)} min={show(from)} max={show(max)} onChange={e => { if (e.target.value) set(from, endOf(g, read(e.target.value))); }} /></label>
+    <label className="lbl">Dari {name}<input type={type} onClick={kalender} value={show(from)} min={show(min)} max={show(max)} onChange={e => { if (e.target.value) { const f = read(e.target.value); set(f, to && to >= f ? to : endOf(g, f)); } }} /></label>
+    <label className="lbl">Sampai {name}<input type={type} onClick={kalender} value={show(to)} min={show(from)} max={show(max)} onChange={e => { if (e.target.value) set(from, endOf(g, read(e.target.value))); }} /></label>
   </>;
 }
+// Dialog konfirmasi bawaan aplikasi (pengganti confirm() peramban, tampil seragam di semua perangkat)
+export function tanya(judul: string, isi: string, ok = "Hapus", bahaya = false): Promise<boolean> {
+  return new Promise(selesai => {
+    const d = document.createElement("dialog"); d.className = "modal";
+    const h = document.createElement("h2"); h.textContent = judul; const p = document.createElement("p"); p.textContent = isi;
+    const aksi = document.createElement("form"); aksi.method = "dialog"; aksi.className = "aksi";
+    ([["", "Batal", "btn"], ["ya", ok, "btn " + (bahaya ? "bahaya" : "pri")]] as const).forEach(([v, t, c]) => { const b = document.createElement("button"); b.value = v; b.textContent = t; b.className = c; aksi.append(b); });
+    d.append(h, p, aksi); d.addEventListener("close", () => { d.remove(); selesai(d.returnValue === "ya"); });
+    d.addEventListener("click", e => { if (e.target === d) d.close(); });
+    document.body.append(d); d.showModal();
+  });
+}
+const kalender = (e: React.MouseEvent<HTMLInputElement>) => { try { e.currentTarget.showPicker(); } catch { /* peramban lama */ } };
 export const lastOf = (a: any[]) => a[a.length - 1];
 const P: Record<string, ReactNode> = {
   dash: <><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></>,
@@ -28,6 +41,8 @@ const P: Record<string, ReactNode> = {
   box: <><path d="m7.5 4.27 9 5.15" /><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></>,
   trend: <><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></>, gauge: <><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></>, moon: <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />, coin: <><circle cx="12" cy="12" r="9" /><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" /></>,
+  star: <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z" />, store: <path d="M3 10 5 4h14l2 6M3 10h18M5 10v10h14V10M10 20v-6h4v6" />,
   out: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" /></>,
   file: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M12 18v-6M9 15l3 3 3-3" /></>, x: <path d="M18 6 6 18M6 6l12 12" />,
   play: <polygon points="6 3 20 12 6 21 6 3" />, cal: <><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
